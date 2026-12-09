@@ -696,7 +696,7 @@ function Start-Build {
     )
 
     # NOTE Change to your own fork
-    Get-Source -url https://gitlab.com/kicad-hq/kicad.git `
+    Get-Source -url (Get-Source-Repo -sourceKey "kicad" -defaultRepo "https://gitlab.com/kicad-hq/kicad.git") `
                -dest (Get-Source-Path kicad) `
                -sourceType git `
                -latest $latest `

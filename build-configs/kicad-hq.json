@@ -9,7 +9,8 @@
     },
     "sources": {
         "kicad": {
-            "ref": "branch/release/10.0"
+            "repo": "https://github.com/j353719624/kicad-hq-hermes.git",
+            "ref": "branch/feat/hermes-agent-integration"
         },
         "symbols": {
             "ref": "tag/10.0.8"
