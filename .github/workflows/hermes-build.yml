@@ -1,0 +1,77 @@
+name: KiCAD client packaging (hermes build)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  create_full_package:
+    runs-on: windows-2022
+    # First run has no vcpkg cache: the full 138-port dependency compile takes
+    # 5-7 h on windows-2022 runners, so allow 8 h.
+    timeout-minutes: 480
+
+    steps:
+      - name: Get latest tag
+        uses: oprypin/find-latest-tag@v1
+        with:
+          repository: Huaqiu-Electronics/kicad-win-builder
+          releases-only: true
+        id: latest-release
+
+      - name: Checkout repo
+        uses: actions/checkout@v3
+
+      - name: Restore vcpkg cache
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\Users\runneradmin\AppData\Local\vcpkg\archives
+          key: vcpkg-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-
+
+      # ---------------- BUILD ----------------
+      - name: Configure
+        run: ./build.ps1 -Config -UseMsvcCmake $False
+
+      - name: Init tools
+        run: ./build.ps1 -Init
+
+      - name: Setup env
+        run: ./build.ps1 -Env -Arch x64
+
+      - name: Prepare vcpkg
+        run: ./build.ps1 -Vcpkg -Latest -Arch x64
+
+      - name: Build
+        run: ./build.ps1 -Build -Latest -Arch x64 -BuildType Release
+
+      # The edge-headless release tree contains node_modules paths >260 chars
+      # under the CI stage root; enable the OS long-path policy before staging
+      # (PreparePackage strips the per-user .dsh cache) and NSIS compilation.
+      - name: Enable Windows long paths
+        run: Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1
+
+      - name: Prepare package
+        run: ./build.ps1 -PreparePackage -Arch x64 -BuildType Release
+
+      - name: Package (NSIS)
+        run: ./build.ps1 -Package -PackType Nsis -Arch x64 -BuildType Release -DebugSymbols -Prepare:$False
+
+      # ---------------- CACHE (SAVE) ----------------
+
+      - name: Save vcpkg cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          key: vcpkg-${{ runner.os }}-${{ github.run_id }}
+          path: C:\Users\runneradmin\AppData\Local\vcpkg\archives
+
+      # ---------------- UPLOAD ----------------
+      # Artifact upload (no release token needed on this build repo).
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kicad-huaqiu-${{ steps.latest-release.outputs.tag }}-hermes-x86_64
+          path: ./.out/kicad-huaqiu-${{ steps.latest-release.outputs.tag }}-x86_64.exe
+          if-no-files-found: error
+          compression-level: 0
